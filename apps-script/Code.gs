@@ -13,7 +13,7 @@ var TTHAI = { 'in': 'Tham gia', out: 'Nghỉ', '': 'Chưa rõ' };
 // Kiểu: t chữ, n số, d ngày, b đang/nghỉ, m chọn từ danh sách, r tên lấy theo mã đứng ngay trước
 var BANG = {
   members: { ten: 'ThanhVien', cot: [['id', 'Mã', 't', 90], ['name', 'Họ tên', 't', 220], ['active', 'Trạng thái', 'b', 130], ['note', 'Ghi chú', 't', 280]] },
-  periods: { ten: 'KyDong', cot: [['id', 'Mã', 't', 90], ['name', 'Tên kỳ', 't', 160], ['from', 'Từ tháng', 't', 100], ['months', 'Số tháng', 'n', 90], ['due', 'Hạn đóng', 'd', 110], ['fee', 'Mức đóng/người/tháng', 'n', 170], ['court', 'Tiền sân cả kỳ', 'n', 130], ['people', 'Số người dự tính', 'n', 140], ['use', 'Trích quỹ bù', 'n', 120], ['note', 'Ghi chú', 't', 300]] },
+  periods: { ten: 'KyDong', cot: [['id', 'Mã', 't', 90], ['name', 'Tên kỳ', 't', 160], ['from', 'Từ tháng', 't', 100], ['months', 'Số tháng', 'n', 90], ['due', 'Hạn đóng', 'd', 110], ['fee', 'Mức đóng/người/kỳ', 'n', 170], ['court', 'Tiền sân cả kỳ', 'n', 130], ['people', 'Số người dự tính', 'n', 140], ['use', 'Trích quỹ bù', 'n', 120], ['note', 'Ghi chú', 't', 300]] },
   joins: { ten: 'ThamGia', cot: [['id', 'Mã', 't', 90], ['period', 'Mã kỳ', 't', 90], ['_p', 'Kỳ', 'r', 160, 'periods'], ['member', 'Mã thành viên', 't', 90], ['_m', 'Thành viên', 'r', 220, 'members'], ['status', 'Trạng thái', 'm', 130, TTHAI], ['due', 'Mức riêng cả kỳ', 'n', 140]] },
   tx: { ten: 'GiaoDich', cot: [['id', 'Mã', 't', 90], ['date', 'Ngày', 'd', 110], ['type', 'Loại', 'm', 80, LOAI], ['cat', 'Danh mục', 't', 140], ['fund', 'Quỹ', 'm', 100, QUY], ['amount', 'Số tiền', 'n', 130], ['member', 'Mã thành viên', 't', 90], ['_m', 'Thành viên', 'r', 200, 'members'], ['period', 'Mã kỳ', 't', 90], ['_p', 'Kỳ', 'r', 130, 'periods'], ['qty', 'Số lượt', 'n', 80], ['price', 'Giá một lượt', 'n', 110], ['note', 'Ghi chú', 't', 300], ['at', 'Tạo lúc', 'n', 90]] }
 };
@@ -49,7 +49,9 @@ function doPost(e) {
 }
 
 function layDuLieu() {
-  return docHet_();
+  var d = docHet_();
+  d.theoKy = true; // mức đóng tính cho cả kỳ
+  return d;
 }
 
 function dangNhap(ma) {
@@ -100,7 +102,9 @@ function ghi(the, lenh) {
       nhatKy_(v.xoa ? 'Xoá' : cu ? 'Sửa' : 'Thêm', v.bang, cu, v.dl);
     });
     SpreadsheetApp.flush();
-    return { dl: docHet_(true) };
+    var kq = docHet_(true);
+    kq.theoKy = true;
+    return { dl: kq };
   } catch (e) {
     console.error(e);
     return { loi: 'Chưa lưu được vào Google Sheet: ' + e.message };
@@ -142,7 +146,26 @@ function sh_(bang) {
   return s;
 }
 
+/** Sổ tạo từ bản cũ ghi mức đóng theo tháng: đổi một lần sang mức cả kỳ. */
+function nangCap_(dangKhoa) {
+  var s = ss_().getSheetByName('KyDong'), cu = 'Mức đóng/người/tháng';
+  if (!s || s.getRange(1, 6).getValue() !== cu) return;
+  var khoa = dangKhoa ? null : LockService.getScriptLock();
+  if (khoa && !khoa.tryLock(20000)) throw new Error('Sổ quỹ đang được cập nhật, hãy tải lại trang sau ít giây.');
+  try {
+    if (s.getRange(1, 6).getValue() !== cu) return;
+    var n = s.getLastRow() - 1;
+    if (n > 0) {
+      var v = s.getRange(2, 4, n, 3).getValues();
+      s.getRange(2, 6, n, 1).setValues(v.map(function (r) { return [r[2] === '' ? '' : Number(r[2]) * (Number(r[0]) || 1)]; }));
+    }
+    s.getRange(1, 6).setValue('Mức đóng/người/kỳ');
+    SpreadsheetApp.flush();
+  } finally { if (khoa) khoa.releaseLock(); }
+}
+
 function docHet_(dangKhoa) {
+  nangCap_(dangKhoa);
   var d = {}, thieu = [], mui = ss_().getSpreadsheetTimeZone();
   ['members', 'periods', 'joins', 'tx'].forEach(function (bang) {
     var cot = BANG[bang].cot, s = sh_(bang), n = s.getLastRow() - 1;
@@ -291,6 +314,7 @@ function doiMa() {
 function caiDat() {
   var ui = SpreadsheetApp.getUi(), ss = ss_();
   ss.setSpreadsheetTimeZone('Asia/Ho_Chi_Minh');
+  nangCap_();
   var moi = {};
   Object.keys(BANG).forEach(function (b) {
     var s = ss.getSheetByName(BANG[b].ten);
@@ -370,7 +394,7 @@ function duLieuDau_() {
       { id: 'mai-hoang', name: 'Mai Hoàng', active: true, note: '' },
       { id: 'truong-yen', name: 'Trương Yến', active: true, note: '' }],
     periods: [
-      { id: '2027-q1', name: 'Quý I/2027', from: '2027-01', months: 3, due: '2027-01-10', fee: 1000000, court: 0, people: 0, use: 0, note: 'Mức và hạn dự kiến theo thông báo 20/6/2026' }],
+      { id: '2027-q1', name: 'Quý I/2027', from: '2027-01', months: 3, due: '2027-01-10', fee: 3000000, court: 0, people: 0, use: 0, note: 'Mức và hạn dự kiến theo thông báo 20/6/2026' }],
     joins: [],
     tx: [
       { id: 'open-clb', date: '2026-12-27', type: 'in', cat: 'Số dư đầu kỳ', fund: 'clb', amount: 7380000, note: gc, at: 1798343000000 },
