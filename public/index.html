@@ -135,7 +135,7 @@ const sg=t=>(t.type==='out'?-1:1)*(+t.amount||0),sum=(a,f)=>a.reduce((s,x)=>s+f(
 const bal=f=>sum(D.tx.filter(t=>!f||t.fund===f),sg);
 const curP=()=>{const t=today();const a=pers();return a.filter(p=>addM(p.from,+p.months)+'-01'>t).pop()||a[0]};
 function rows(p){return mems().map(m=>{const j=D.joins.find(x=>x.period===p.id&&x.member===m.id),paid=sum(D.tx.filter(t=>t.period===p.id&&t.member===m.id),sg);
- const due=j&&j.due!=null?+j.due:(+p.fee||0)*(+p.months||0),st=j?.status||(paid>0?'in':'');return{m,st,paid,due,left:st==='in'?Math.max(0,due-paid):0}}).filter(r=>r.m.active!==false||r.st||r.paid)}
+ const due=j&&j.due!=null?+j.due:+p.fee||0,st=j?.status||(paid>0?'in':'');return{m,st,paid,due,left:st==='in'?Math.max(0,due-paid):0}}).filter(r=>r.m.active!==false||r.st||r.paid)}
 const pst=p=>{const r=rows(p),i=r.filter(x=>x.st==='in');return{r,i,done:i.filter(x=>!x.left),paid:sum(r,x=>x.paid),left:sum(r,x=>x.left),un:r.filter(x=>!x.st)}};
 const pname=p=>`${p.name} (tháng ${mv(p.from)} đến ${mv(addM(p.from,p.months-1))})`;
 
@@ -152,7 +152,7 @@ function draw(){
  // Đóng quỹ
  if(!per(S.per))S.per=c?.id||'';const p=per(S.per);
  $('per').innerHTML=pers().map(x=>`<option value="${esc(x.id)}" ${x.id===S.per?'selected':''}>${esc(x.name)}</option>`).join('')||'<option value="">Chưa có kỳ nào</option>';$('pe').hidden=!p;
- if(p){const s=pst(p);$('pinf').innerHTML=`${vnd(+p.fee)} đ/người/tháng × ${+p.months} tháng = <b>${vnd(p.fee*p.months)} đ/người</b><br><small>Tháng ${mv(p.from)} đến ${mv(addM(p.from,p.months-1))}, hạn đóng ${dm(p.due)}${p.note?'. '+esc(p.note):''}</small>`;
+ if(p){const s=pst(p);$('pinf').innerHTML=`Mức đóng cả kỳ: <b>${vnd(+p.fee)} đ/người</b><br><small>Tháng ${mv(p.from)} đến ${mv(addM(p.from,p.months-1))}, hạn đóng ${dm(p.due)}${p.note?'. '+esc(p.note):''}</small>`;
   $('pk').innerHTML=[['Tham gia',s.i.length],['Đã thu',vnd(s.paid)],['Còn thiếu',vnd(s.left)]].map(k=>`<div><small>${k[0]}</small><b>${k[1]}</b></div>`).join('');
   const o={'':1,in:0,out:2};$('pl').innerHTML=s.r.sort((a,b)=>o[a.st]-o[b.st]||(b.left>0)-(a.left>0)).map(r=>`<div class="pm"><div><button class="t" data-j="${esc(r.m.id)}">${esc(r.m.name)}</button><br><small>${r.st==='out'?'Nghỉ kỳ này':r.st?r.left?`Đã đóng ${vnd(r.paid)}, thiếu ${vnd(r.left)}`:'<span class="ok">Đã đóng đủ '+vnd(r.paid)+'</span>':'Chưa trả lời'}</small></div><div class="row e" style="flex-wrap:nowrap">${r.left?`<button class="y" data-pay="${esc(r.m.id)}">Thu</button>`:''}<select data-st="${esc(r.m.id)}" id="st-${esc(r.m.id)}" aria-label="Trạng thái của ${esc(r.m.name)}">${[['','Chưa rõ'],['in','Tham gia'],['out','Nghỉ']].map(x=>`<option value="${x[0]}" ${x[0]===r.st?'selected':''}>${x[1]}</option>`).join('')}</select></div></div>`).join('')||'<p class="emp">Chưa có thành viên. Thêm ở mục Thành viên.</p>'}
  else{$('pinf').textContent=ready.periods?'Bấm "Kỳ mới" để đặt thời gian, mức đóng và hạn đóng.':'Đang tải…';$('pk').innerHTML=$('pl').innerHTML=''}
@@ -176,11 +176,11 @@ const F={
   `<div class="two">${inp('date','Ngày',v.date,'type="date"')}<label>Tính vào<select id="f-fund" name="fund">${opt(Object.entries(FN),v.fund)}</select></label></div>`+
   (inn&&!tk&&v.cat!==OPEN?`<label>Thành viên<select id="f-member" name="member">${opt([['','Không gắn'],...mm.map(m=>[m.id,m.name])],v.member)}</select></label>`:'')+
   (inn&&v.cat==='Đóng quỹ'?`<label>Kỳ đóng<select id="f-period" name="period">${opt([['','Không gắn'],...pers().map(p=>[p.id,p.name])],v.period)}</select></label>`:'')+inp('note','Ghi chú',v.note),1]},
- per(v,id){return[id?'Sửa kỳ đóng quỹ':'Kỳ đóng quỹ mới',inp('name','Tên kỳ',v.name)+`<div class="two">${inp('from','Từ tháng',v.from,'type="month"')}${inp('months','Số tháng',v.months,'inputmode="numeric"')}</div>`+inp('due','Hạn đóng',v.due,'type="date"')+
-  `<h3>Tính mức đóng</h3><div class="two">${inp('court','Tiền sân cả kỳ',v.court,'placeholder="Để trống nếu chưa rõ"')}${inp('people','Số người dự tính',v.people,'inputmode="numeric"')}</div>`+inp('use','Trích từ quỹ để bù',v.use,'placeholder="0"')+`<div class="row sp"><small id="pv" style="flex:1"></small><button type="button" data-a="usefee" id="uf" hidden>Dùng mức này</button></div>`+inp('fee','Mức đóng mỗi người một tháng',v.fee,'placeholder="1tr"')+inp('note','Ghi chú',v.note),1]},
+ per(v,id){return[id?'Sửa kỳ đóng quỹ':'Kỳ đóng quỹ mới',inp('name','Tên kỳ',v.name)+`<div class="two">${inp('from','Từ tháng',v.from,'type="month"')}${inp('months','Kỳ dài mấy tháng',v.months,'inputmode="numeric"')}</div>`+inp('due','Hạn đóng',v.due,'type="date"')+
+  `<h3>Tính mức đóng</h3><div class="two">${inp('court','Tiền sân cả kỳ',v.court,'placeholder="Để trống nếu chưa rõ"')}${inp('people','Số người dự tính',v.people,'inputmode="numeric"')}</div>`+inp('use','Trích từ quỹ để bù',v.use,'placeholder="0"')+`<div class="row sp"><small id="pv" style="flex:1"></small><button type="button" data-a="usefee" id="uf" hidden>Dùng mức này</button></div>`+inp('fee','Mức đóng mỗi người cả kỳ',v.fee,'placeholder="3tr"')+inp('note','Ghi chú',v.note),1]},
  mem(v,id){return[id?'Sửa thành viên':'Thêm thành viên',inp('name','Họ tên',v.name)+seg('active',[['1','Đang sinh hoạt'],['0','Đã nghỉ']],v.active)+inp('note','Ghi chú',v.note),1]},
  bulk(v){return['Dán danh sách thành viên',`<label>Mỗi dòng một tên. Tên đã có sẽ được bỏ qua.<textarea id="f-text" name="text">${esc(v.text)}</textarea></label>`]},
- join(v){const p=per(v.period),m=mem(v.member),L=D.tx.filter(t=>t.period===v.period&&t.member===v.member);return[m?.name||'',`<p class="mut">${esc(p?.name)}</p>`+seg('status',[['','Chưa rõ'],['in','Tham gia'],['out','Nghỉ']],v.status)+inp('due','Mức riêng cả kỳ (để trống nếu đóng như mọi người)',v.due,`placeholder="${vnd(p?p.fee*p.months:0)}"`)+`<small id="pv"></small>`+(L.length?`<div class="list">${L.map(txRow).join('')}</div>`:'<small>Chưa có khoản đóng nào trong kỳ này.</small>')]},
+ join(v){const p=per(v.period),m=mem(v.member),L=D.tx.filter(t=>t.period===v.period&&t.member===v.member);return[m?.name||'',`<p class="mut">${esc(p?.name)}</p>`+seg('status',[['','Chưa rõ'],['in','Tham gia'],['out','Nghỉ']],v.status)+inp('due','Mức riêng cả kỳ (để trống nếu đóng như mọi người)',v.due,`placeholder="${vnd(p?+p.fee:0)}"`)+`<small id="pv"></small>`+(L.length?`<div class="list">${L.map(txRow).join('')}</div>`:'<small>Chưa có khoản đóng nào trong kỳ này.</small>')]},
  login(v){return['Vào quyền thủ quỹ','<p class="mut">Người xem không cần mã. Chỉ thủ quỹ nhập mã để ghi, sửa, xoá.</p><label>Mã thủ quỹ<input id="f-ma" name="ma" type="password" autocomplete="current-password"></label>']},
  msg(v){return['Thông báo gửi Zalo',`<label>Sửa lại nếu cần rồi bấm chép<textarea id="f-text" name="text">${esc(v.text)}</textarea></label>`]}
 };
@@ -188,9 +188,9 @@ function show(){const g=S.dlg;if(!g)return;const[h,b,del]=F[g.k](g.v,g.id);
  $('fo').innerHTML=`<h2 id="dh">${esc(h)}</h2>${b}<p class="err" id="er" role="alert" hidden></p><div class="row sp"><div class="row"><button class="p ${g.k==='msg'||g.k==='login'?'':'e'}">${{msg:'Chép',login:'Vào'}[g.k]||'Lưu'}</button><button type="button" data-a="x">Đóng</button></div>${g.id&&del?'<button type="button" class="t d e" data-a="del">Xoá</button>':''}</div>`;
  if(!$('dlg').open)$('dlg').showModal();calc();keep()}
 const open=(k,v,id)=>{S.dlg={k,v,id};show()},shut=()=>{S.dlg=null;$('dlg').close();keep()};
-const need=v=>{const c=money(v.court),n=+v.people*+v.months,u=v.use?money(v.use):0;return c>0&&n>0&&u>=0?Math.max(0,Math.ceil((c-u)/n/1e4)*1e4):NaN};
+const need=v=>{const c=money(v.court),n=+v.people,u=v.use?money(v.use):0;return c>0&&n>0&&u>=0?Math.max(0,Math.ceil((c-u)/n/1e4)*1e4):NaN};
 function calc(){const g=S.dlg,e=$('pv');if(!g||!e)return;const v=g.v;
- if(g.k==='per'){const n=need(v);$('uf').hidden=isNaN(n);e.textContent=isNaN(n)?'Nhập tiền sân và số người để tính mức đề xuất.':`Đề xuất ${vnd(n)} đ/người/tháng (làm tròn lên 10.000)`}
+ if(g.k==='per'){const n=need(v);$('uf').hidden=isNaN(n);e.textContent=isNaN(n)?'Nhập tiền sân và số người để tính mức đề xuất.':`Đề xuất ${vnd(n)} đ/người cho cả kỳ (làm tròn lên 10.000)`}
  else{const n=money(g.k==='tx'?v.amount:v.due);e.textContent=n>0?'= '+vnd(n)+' đồng':''}}
 const newTx=(type,x={})=>open('tx',{type,cat:type==='in'?'Đóng quỹ':'Tiền sân',fund:'clb',amount:'',date:today(),member:'',period:type==='in'?curP()?.id||'':'',note:'',qty:'',price:'',...x});
 const editTx=id=>{const t=D.tx.find(x=>x.id===id);if(t)open('tx',{type:t.type,cat:t.cat,fund:t.fund,amount:vnd(+t.amount),date:t.date,member:t.member||'',period:t.period||'',note:t.note||'',qty:t.qty||'',price:t.price?vnd(+t.price):''},id)};
@@ -206,7 +206,7 @@ async function goi(viec,...ts){
  try{r=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({viec,ts}),signal:c.signal,credentials:'omit',referrerPolicy:'no-referrer'})).json()}
  catch{throw{msg:viec==='layDuLieu'?'Chưa kết nối được Google Sheet. Trang sẽ tự thử lại.':viec==='ghi'?'Chưa rõ đã lưu được hay chưa vì mất kết nối. Hãy xem lại sổ trước khi ghi lại.':'Chưa kết nối được, hãy thử lại.'}}
  finally{clearTimeout(h)}
- if(viec==='layDuLieu'&&r.loi)throw{msg:r.loi};return r}
+ if(viec==='layDuLieu'&&r.loi)throw{msg:r.loi};if(viec==='layDuLieu'&&!r.theoKy)throw{msg:'Apps Script đang chạy bản cũ. Hãy dán Code.gs mới và triển khai phiên bản mới.'};return r}
 let the='',cho=0,luot=0,hang=Promise.resolve();try{the=localStorage.getItem('bg-the')||''}catch{}
 function vai(){document.body.classList.toggle('ro',!the);$('lg').textContent=the?'Thoát thủ quỹ':'Thủ quỹ'}
 function setThe(t){the=t;try{t?localStorage.setItem('bg-the',t):localStorage.removeItem('bg-the')}catch{}vai()}
@@ -229,7 +229,7 @@ async function save(){const g=S.dlg,v=g.v,bad=m=>{$('er').textContent=m;$('er').
   const o=D.tx.find(t=>t.id===g.id),i=v.type==='in',dq=i&&v.cat==='Đóng quỹ',tk=i&&v.cat==='Xé vé',t={type:v.type,cat:v.cat,fund:v.fund,amount:a,date:v.date,note:v.note.trim(),at:o?.at||Date.now()};
   if(i&&!tk&&v.cat!==OPEN&&v.member)t.member=v.member;if(dq&&v.period)t.period=v.period;if(tk&&+v.qty){t.qty=+v.qty;t.price=money(v.price)||0}
   await put('tx',g.id,t)}
- if(g.k==='per'){const f=money(v.fee),m=+v.months;if(!v.name.trim())return bad('Nhập tên kỳ.');if(!/^\d{4}-\d\d$/.test(v.from))return bad('Nhập tháng bắt đầu dạng 2027-01.');if(!(m>=1&&m<=24&&m%1===0))return bad('Số tháng từ 1 đến 24.');if(!(f>=0))return bad('Nhập mức đóng, ví dụ 1tr.');
+ if(g.k==='per'){const f=money(v.fee),m=+v.months;if(!v.name.trim())return bad('Nhập tên kỳ.');if(!/^\d{4}-\d\d$/.test(v.from))return bad('Nhập tháng bắt đầu dạng 2027-01.');if(!(m>=1&&m<=24&&m%1===0))return bad('Số tháng từ 1 đến 24.');if(!(f>=0))return bad('Nhập mức đóng, ví dụ 3tr.');
   S.per=await put('periods',g.id,{name:v.name.trim(),from:v.from,months:m,due:v.due,fee:f,court:money(v.court)||0,people:+v.people||0,use:money(v.use)||0,note:v.note.trim()})}
  if(g.k==='mem'){if(!v.name.trim())return bad('Nhập họ tên.');await put('members',g.id,{name:v.name.trim(),active:v.active!=='0',note:v.note.trim()})}
  if(g.k==='bulk'){const h=new Set(D.members.map(m=>String(m.name).toLowerCase())),L=[];for(const x of v.text.split('\n')){const n=x.replace(/^\s*(\d+\s*[.)\-]|[-•*])\s*/,'').trim();if(n&&!h.has(n.toLowerCase())){h.add(n.toLowerCase());L.push(n)}}if(!L.length)return bad('Không có tên mới nào.');await ghi(L.map(n=>({bang:'members',id:maMoi(),dl:{name:n,active:true,note:''}})));shut();return toast(`Đã thêm ${L.length} thành viên`)}
@@ -243,8 +243,8 @@ async function del(){const g=S.dlg,c={tx:'tx',per:'periods',mem:'members'}[g.k];
 function msg(k){const c=curP();let t='';
  if(k===1){const m=today().slice(0,7),L=D.tx.filter(x=>String(x.date).startsWith(m)&&x.cat!==OPEN),o=L.filter(x=>x.type==='out');t=`BG CLUB - TÌNH HÌNH QUỸ (${dm(today())})\n\nTổng quỹ: ${vnd(bal())} đ\n- Quỹ CLB: ${vnd(bal('clb'))} đ\n- Xé vé: ${vnd(bal('xeve'))} đ\n\nTrong tháng ${mv(m)}:\n- Thu: ${vnd(sum(L.filter(x=>x.type!=='out'),sg))} đ\n- Chi: ${vnd(-sum(o,sg))} đ`+o.map(x=>`\n   + ${x.cat}${x.note?' ('+x.note+')':''}: ${vnd(+x.amount)} đ`).join('')}
  else if(!c)return toast('Chưa có kỳ đóng quỹ nào');
- else if(k===2){const s=pst(c),L=s.i.filter(r=>r.left);t=`BG CLUB - ĐÓNG QUỸ ${c.name.toUpperCase()}\n\nMức đóng: ${vnd(+c.fee)} đ/tháng x ${c.months} tháng = ${vnd(c.fee*c.months)} đ/người\nHạn đóng: ${dm(c.due)}\nĐã đóng đủ: ${s.done.length}/${s.i.length} người\n\n`+(L.length?'Các thành viên còn thiếu:\n'+L.map((r,i)=>`${i+1}. ${r.m.name}: ${vnd(r.left)} đ`).join('\n')+'\n\nMọi người thu xếp đóng giúp để CLB kịp trả tiền sân nhé. Cảm ơn cả nhà!':s.i.length?'Tất cả thành viên tham gia đã đóng đủ. Cảm ơn cả nhà!':'Danh sách tham gia chưa chốt, mọi người xác nhận giúp nhé!')}
- else t=`Cả nhà ơi, CLB chuẩn bị sang ${pname(c)}.\n\nMọi người cho biết có tham gia tiếp không để CLB tính quỹ và đóng tiền sân:\n- Tham gia tiếp\n- Tạm nghỉ kỳ này\n\nMức dự kiến: ${vnd(+c.fee)} đ/người/tháng, có thể thay đổi theo số người tham gia.\nHạn đóng: ${dm(c.due)}.\n\nCảm ơn cả nhà!`;
+ else if(k===2){const s=pst(c),L=s.i.filter(r=>r.left);t=`BG CLUB - ĐÓNG QUỸ ${c.name.toUpperCase()}\n\nMức đóng cả kỳ: ${vnd(+c.fee)} đ/người\nHạn đóng: ${dm(c.due)}\nĐã đóng đủ: ${s.done.length}/${s.i.length} người\n\n`+(L.length?'Các thành viên còn thiếu:\n'+L.map((r,i)=>`${i+1}. ${r.m.name}: ${vnd(r.left)} đ`).join('\n')+'\n\nMọi người thu xếp đóng giúp để CLB kịp trả tiền sân nhé. Cảm ơn cả nhà!':s.i.length?'Tất cả thành viên tham gia đã đóng đủ. Cảm ơn cả nhà!':'Danh sách tham gia chưa chốt, mọi người xác nhận giúp nhé!')}
+ else t=`Cả nhà ơi, CLB chuẩn bị sang ${pname(c)}.\n\nMọi người cho biết có tham gia tiếp không để CLB tính quỹ và đóng tiền sân:\n- Tham gia tiếp\n- Tạm nghỉ kỳ này\n\nMức dự kiến: ${vnd(+c.fee)} đ/người cho cả kỳ, có thể thay đổi theo số người tham gia.\nHạn đóng: ${dm(c.due)}.\n\nCảm ơn cả nhà!`;
  open('msg',{text:t})}
 
 async function xlsx(){const b=$('xl');b.disabled=true;b.textContent='Đang tạo…';try{
